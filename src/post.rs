@@ -59,6 +59,7 @@ pub async fn create(
         deleted_at: None,
         deleted_reason: None,
         abstract_text,
+        content_path: None,
     };
     fieldwork_db::posts_db::create_post(pool, &post)
         .await

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 use crate::server::AppState;
-use fieldwork::util::{epoch_to_iso, now_iso};
+use fieldwork::util::epoch_to_iso;
 
 // ---------------------------------------------------------------------------
 // Query params

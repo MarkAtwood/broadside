@@ -2,160 +2,10 @@ use anyhow::Context;
 use fieldwork_db::db::Pool;
 use std::path::Path;
 
-/// Parsed OpenGraph / Twitter Card metadata.
-#[derive(Debug, Default)]
-pub struct CardMeta {
-    pub url: String,
-    pub title: String,
-    pub description: String,
-    pub image_url: String,
-    pub site_name: String,
-    pub card_type: String,
-}
-
-/// Extract the first https URL from HTML content, skipping URLs inside href/src attributes.
-pub fn extract_first_url(html: &str) -> Option<&str> {
-    // Negative lookbehind via manual scan: skip matches preceded by href=" or src="
-    static URL_RE: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r#"https://[^\s"'<>\])]+"#).unwrap());
-    for m in URL_RE.find_iter(html) {
-        let start = m.start();
-        // Check if preceded by href=" or src=" (6 chars max lookbehind)
-        let prefix = &html[..start];
-        if prefix.ends_with(r#"href=""#) || prefix.ends_with(r#"src=""#) {
-            continue;
-        }
-        return Some(m.as_str());
-    }
-    None
-}
-
-/// Parse OG/Twitter meta tags from HTML bytes (only scans first 100KB).
-pub fn parse_og_meta(html: &[u8], url: &str) -> CardMeta {
-    let scan_limit = html.len().min(102400);
-    let text = String::from_utf8_lossy(&html[..scan_limit]);
-
-    let mut meta = CardMeta {
-        url: url.to_string(),
-        card_type: "link".to_string(),
-        ..Default::default()
-    };
-
-    // Simple meta tag scanner — no full DOM parse needed
-    let regexes = meta_tag_regexes();
-    // Collect matches from both orderings: property-first and content-first
-    let mut matches: Vec<(&str, &str)> = Vec::new();
-    for cap in regexes[0].captures_iter(&text) {
-        let property = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-        let content = cap.get(2).map(|m| m.as_str()).unwrap_or("");
-        matches.push((property, content));
-    }
-    for cap in regexes[1].captures_iter(&text) {
-        // Reversed: content is group 1, property/name is group 2
-        let content = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-        let property = cap.get(2).map(|m| m.as_str()).unwrap_or("");
-        matches.push((property, content));
-    }
-    for (property, content) in matches {
-        match property {
-            "og:title" | "twitter:title" => {
-                if meta.title.is_empty() {
-                    meta.title = html_decode(content);
-                }
-            }
-            "og:description" | "twitter:description" => {
-                if meta.description.is_empty() {
-                    meta.description = html_decode(content);
-                }
-            }
-            "og:image" | "twitter:image" | "twitter:image:src" => {
-                if meta.image_url.is_empty() {
-                    meta.image_url = html_decode(content);
-                }
-            }
-            "og:site_name" => {
-                if meta.site_name.is_empty() {
-                    meta.site_name = html_decode(content);
-                }
-            }
-            "og:type" => {
-                let t = content.to_lowercase();
-                if t.contains("video") {
-                    meta.card_type = "video".to_string();
-                } else if t.contains("photo") || t == "image" {
-                    meta.card_type = "photo".to_string();
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // Fallback: extract <title> if no og:title
-    if meta.title.is_empty() {
-        if let Some(cap) = title_re().captures(&text) {
-            if let Some(m) = cap.get(1) {
-                meta.title = html_decode(m.as_str());
-            }
-        }
-    }
-
-    meta
-}
-
-fn meta_tag_regexes() -> &'static [regex::Regex; 2] {
-    static RES: std::sync::LazyLock<[regex::Regex; 2]> = std::sync::LazyLock::new(|| {
-        [
-            // property/name before content
-            regex::Regex::new(
-                r#"(?i)<meta\s[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*content\s*=\s*["']([^"']*)["'][^>]*/?\s*>"#,
-            ).unwrap(),
-            // content before property/name (reversed order)
-            regex::Regex::new(
-                r#"(?i)<meta\s[^>]*content\s*=\s*["']([^"']*)["'][^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*/?\s*>"#,
-            ).unwrap(),
-        ]
-    });
-    &RES
-}
-
-fn title_re() -> &'static regex::Regex {
-    static RE: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)<title[^>]*>([^<]+)</title>").unwrap());
-    &RE
-}
-
-fn html_decode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        rest = &rest[amp..];
-        let (replacement, consumed) = if rest.starts_with("&amp;") {
-            ("&", 5)
-        } else if rest.starts_with("&lt;") {
-            ("<", 4)
-        } else if rest.starts_with("&gt;") {
-            (">", 4)
-        } else if rest.starts_with("&quot;") {
-            ("\"", 6)
-        } else if rest.starts_with("&#39;") {
-            ("'", 5)
-        } else if rest.starts_with("&#x27;") {
-            ("'", 6)
-        } else {
-            ("", 0)
-        };
-        if consumed > 0 {
-            out.push_str(replacement);
-            rest = &rest[consumed..];
-        } else {
-            out.push('&');
-            rest = &rest[1..];
-        }
-    }
-    out.push_str(rest);
-    out
-}
+pub use fieldwork::cards::{
+    card_to_json, classify_card_type, decode_html_entities, extract_first_url, parse_html_title,
+    parse_og_tags, CardData,
+};
 
 /// Fetch OG metadata for a URL and store the card in the database.
 /// Designed to be called from a spawned background task.
@@ -191,32 +41,65 @@ pub async fn fetch_and_store(
         .await
         .context("reading card body")?;
 
-    let meta = parse_og_meta(&body, url);
+    // Parse OG tags from first 100KB of HTML
+    let scan_limit = body.len().min(102400);
+    let text = String::from_utf8_lossy(&body[..scan_limit]);
+    let tags = parse_og_tags(&text);
+
+    let raw_title = tags
+        .get("og:title")
+        .or_else(|| tags.get("twitter:title"))
+        .cloned()
+        .or_else(|| parse_html_title(&text))
+        .unwrap_or_default();
+    let raw_desc = tags
+        .get("og:description")
+        .or_else(|| tags.get("twitter:description"))
+        .cloned()
+        .unwrap_or_default();
+    let raw_image = tags
+        .get("og:image")
+        .or_else(|| tags.get("twitter:image"))
+        .or_else(|| tags.get("twitter:image:src"))
+        .cloned()
+        .unwrap_or_default();
+    let raw_site = tags.get("og:site_name").cloned().unwrap_or_default();
+    let og_type = tags.get("og:type").cloned().unwrap_or_default();
+
+    let title_decoded = decode_html_entities(&raw_title);
+    let desc_decoded = decode_html_entities(&raw_desc);
+    let image_decoded = decode_html_entities(&raw_image);
+    let site_decoded = decode_html_entities(&raw_site);
+
+    let has_video_tag = tags.contains_key("og:video");
+    let has_image = !raw_image.is_empty();
+    let has_title = !raw_title.is_empty();
+    let card_type = classify_card_type(&og_type, has_video_tag, has_image, has_title);
 
     // Skip if we got nothing useful
-    if meta.title.is_empty() && meta.description.is_empty() {
+    if title_decoded.is_empty() && desc_decoded.is_empty() {
         return Ok(());
     }
 
     // Sanitize remote-supplied metadata: strip HTML and cap field lengths
-    let mut title = crate::sanitize::html_to_text(&meta.title);
-    let mut description = crate::sanitize::html_to_text(&meta.description);
-    let mut site_name = crate::sanitize::html_to_text(&meta.site_name);
+    let mut title = crate::sanitize::html_to_text(&title_decoded);
+    let mut description = crate::sanitize::html_to_text(&desc_decoded);
+    let mut site_name = crate::sanitize::html_to_text(&site_decoded);
     crate::sanitize::truncate_utf8(&mut title, 512);
     crate::sanitize::truncate_utf8(&mut description, 2048);
     crate::sanitize::truncate_utf8(&mut site_name, 256);
 
     let now = chrono::Utc::now().timestamp();
 
-    let image = if meta.image_url.starts_with("https://") {
-        Some(meta.image_url.clone())
+    let image = if image_decoded.starts_with("https://") {
+        Some(image_decoded)
     } else {
         None
     };
     let card_row = fieldwork_db::cards_db::CardRow {
         id: 0, // ignored by upsert_card
         url: url.to_string(),
-        card_type: meta.card_type.clone(),
+        card_type,
         title,
         description,
         image_url: image,
@@ -241,7 +124,7 @@ pub async fn fetch_and_store(
         .await
         .context("linking post to card")?;
 
-    tracing::debug!(post_id, url, title = %meta.title, "card fetched");
+    tracing::debug!(post_id, url, title = %raw_title, "card fetched");
     Ok(())
 }
 
@@ -293,7 +176,7 @@ pub fn spawn_fetch(
     domain: String,
 ) {
     let url = match extract_first_url(&content_html) {
-        Some(u) => u.to_string(),
+        Some(u) => u,
         None => return,
     };
 

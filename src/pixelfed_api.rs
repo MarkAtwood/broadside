@@ -169,7 +169,7 @@ async fn discover_accounts(
             .unwrap_or(0);
         persona_counts.push((p, count));
     }
-    persona_counts.sort_by(|a, b| b.1.cmp(&a.1));
+    persona_counts.sort_by_key(|b| std::cmp::Reverse(b.1));
     persona_counts.truncate(limit as usize);
 
     let results: Vec<serde_json::Value> = persona_counts

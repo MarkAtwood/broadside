@@ -10,20 +10,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use crate::config::Config;
-
-/// Base CSS shared by index and profile pages. Uses CSS custom properties for theming.
-const BASE_CSS: &str = "\
-:root { --text: #1d1d1f; --muted: #6e6e73; --bg: #fff; --card: #f5f5f7; --border: #d2d2d7; --link: #0066cc; }\
-* { box-sizing: border-box; margin: 0; padding: 0; }\
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; \
-color: var(--text); background: var(--bg); line-height: 1.6; }\
-main { max-width: 640px; margin: 0 auto; padding: 2rem 1.5rem; }\
-h1 { font-size: 1.75rem; font-weight: 600; margin-bottom: 0.5rem; }\
-a { color: var(--link); text-decoration: none; }\
-a:hover { text-decoration: underline; }\
-@media (prefers-color-scheme: dark) { \
-:root { --text: #f5f5f7; --muted: #98989d; --bg: #1d1d1f; --card: #2c2c2e; --border: #3a3a3c; --link: #2997ff; }\
-body { background: var(--bg); color: var(--text); } }";
+use fieldwork::theme::BASE_CSS;
 
 /// Shared application state passed to all route handlers.
 pub struct AppState {

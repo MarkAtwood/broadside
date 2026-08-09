@@ -282,7 +282,7 @@ impl Cli {
                     if let Err(e) = broadside::card::fetch_and_store(
                         &pool,
                         &post_id,
-                        url,
+                        &url,
                         data_dir,
                         &client,
                         &config.server.domain,

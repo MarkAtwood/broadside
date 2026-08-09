@@ -1,0 +1,16 @@
+{
+  "id": "broadside-zy4k",
+  "title": "Migrate BASE_CSS to fieldwork::theme::BASE_CSS",
+  "description": "broadside server.rs has inline BASE_CSS constant that should use fieldwork::theme::BASE_CSS like smallhold does",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Mark Atwood",
+  "owner": "mark@reviewcommit.com",
+  "created_at": "2026-08-09T23:20:19.738220894Z",
+  "created_by": "Mark Atwood",
+  "updated_at": "2026-08-09T23:26:04.70116231Z",
+  "started_at": "2026-08-09T23:21:04.418410462Z",
+  "closed_at": "2026-08-09T23:26:04.70116231Z",
+  "close_reason": "Replaced inline BASE_CSS with fieldwork::theme::BASE_CSS"
+}
